@@ -23,7 +23,7 @@ CBP_BASE = "https://api.census.gov/data/2021/cbp"
 _LOCAL_DEMOGRAPHICS: dict = {}
 _LOCAL_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "zip_demographics.json")
 
-def _load_local_demographics() -> dict:
+def load_local_demographics() -> dict:
     global _LOCAL_DEMOGRAPHICS
     if not _LOCAL_DEMOGRAPHICS and os.path.exists(_LOCAL_PATH):
         with open(_LOCAL_PATH) as f:
@@ -46,7 +46,7 @@ async def get_demographics(zip_code: str) -> dict:
     Checks local ACS 2023 cache first (33K+ zips), then falls back to live API.
     """
     # Check local cache first — works without any API key
-    local = _load_local_demographics()
+    local = load_local_demographics()
     if zip_code in local:
         d = local[zip_code]
         logger.info("Local demographics hit for zip %s: pop=%s", zip_code, d.get("population"))

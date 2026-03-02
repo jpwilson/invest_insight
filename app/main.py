@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.database import init_db
-from app.routers import demographics, businesses, analysis, watchlist
+from app.routers import demographics, businesses, analysis, watchlist, geography
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -42,6 +42,7 @@ app.include_router(demographics.router, prefix="/api/v1/demographics", tags=["De
 app.include_router(businesses.router, prefix="/api/v1/businesses", tags=["Businesses"])
 app.include_router(analysis.router, prefix="/api/v1/analysis", tags=["Analysis"])
 app.include_router(watchlist.router, prefix="/api/v1/watchlist", tags=["Watchlist"])
+app.include_router(geography.router, prefix="/api/v1/geography", tags=["Geography"])
 
 
 @app.get("/api/v1/health")
