@@ -21,6 +21,8 @@ class Analysis(Base):
     business_type: Mapped[str] = mapped_column(String(64))
     location_name: Mapped[str] = mapped_column(String(256), default="")
     zip_code: Mapped[str] = mapped_column(String(10), nullable=True)
+    zip_codes: Mapped[str] = mapped_column(Text, nullable=True)
+    zip_count: Mapped[int] = mapped_column(Integer, nullable=True)
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
     radius_km: Mapped[float] = mapped_column(Float, default=5.0)

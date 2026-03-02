@@ -41,6 +41,7 @@ class AnalysisRequest(BaseModel):
     latitude: Optional[float] = Field(None, description="Latitude for center of search")
     longitude: Optional[float] = Field(None, description="Longitude for center of search")
     radius_km: float = Field(5.0, description="Search radius in kilometers")
+    selected_zip_codes: Optional[list[str]] = Field(None, description="Specific zip codes to include in analysis")
     notes: str = ""
 
 
@@ -49,6 +50,8 @@ class AnalysisResponse(BaseModel):
     business_type: str
     location_name: str
     zip_code: Optional[str]
+    zip_codes: Optional[str]
+    zip_count: Optional[int]
     latitude: float
     longitude: float
     radius_km: float

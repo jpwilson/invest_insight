@@ -9,13 +9,11 @@ from app.database import get_db
 from app.models import Analysis
 from app.schemas import AnalysisRequest, AnalysisResponse, AnalysisListResponse
 from app.services import census, geocode, overpass, saturation
+from app.services.geography import find_zips_in_radius, aggregate_demographics
 
 router = APIRouter()
 
 _TYPES_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "naics_codes.json")
-
-# Approximate zip code centroids — in production you'd use a geocoding service
-# For MVP, the user provides lat/lng or we use Census geocoder
 
 
 def _load_types() -> dict:
@@ -27,7 +25,8 @@ def _load_types() -> dict:
 async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_db)):
     """Run a market saturation analysis for a business type in a location.
 
-    Provide location (free text like 'Austin TX'), zip_code, or lat/lng.
+    Aggregates demographics across all zip codes in the search radius
+    for accurate population-based saturation scoring.
     """
     types = _load_types()
     if req.business_type not in types:
@@ -39,7 +38,6 @@ async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_d
     # --- Resolve coordinates ---
     lat = req.latitude
     lng = req.longitude
-    resolved_name = None
 
     # Free-text location geocoding (city, town, zip, address)
     if (lat is None or lng is None) and req.location:
@@ -47,7 +45,6 @@ async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_d
         if coords:
             lat = coords["lat"]
             lng = coords["lng"]
-            resolved_name = coords.get("display_name")
         else:
             raise HTTPException(status_code=400, detail=f"Could not find location: {req.location}")
 
@@ -61,26 +58,61 @@ async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_d
     if lat is None or lng is None:
         raise HTTPException(status_code=400, detail="Could not determine location. Provide a city, zip code, or coordinates.")
 
-    # --- Gather demographics ---
-    # If user typed a city name, try to find the zip code via reverse geocoding
-    zip_code = req.zip_code
-    if not zip_code and lat is not None and lng is not None:
-        zip_code = await geocode.reverse_zip(lat, lng)
+    # --- Multi-zip demographic aggregation ---
+    local_demographics = census.load_local_demographics()
 
-    demographics = {}
-    if zip_code:
-        demographics = await census.get_demographics(zip_code)
-        if demographics:
-            data_sources.append("us_census_acs5")
+    is_single_zip = bool(req.zip_code and not req.location)
+
+    if req.selected_zip_codes:
+        # User explicitly selected which zip codes to include
+        zip_entries = []
+        for zc in req.selected_zip_codes:
+            if zc in local_demographics:
+                d = local_demographics[zc]
+                zip_entries.append({
+                    "zip": zc,
+                    "population": d.get("population"),
+                    "median_income": d.get("median_income"),
+                    "median_age": d.get("median_age"),
+                })
+        selected_zips = req.selected_zip_codes
+    elif is_single_zip:
+        # Single zip code mode — use just that zip
+        d = local_demographics.get(req.zip_code, {})
+        zip_entries = [{
+            "zip": req.zip_code,
+            "population": d.get("population"),
+            "median_income": d.get("median_income"),
+            "median_age": d.get("median_age"),
+        }]
+        selected_zips = [req.zip_code]
+    else:
+        # City/location search — find all zips in radius
+        zip_entries = find_zips_in_radius(lat, lng, req.radius_km, local_demographics)
+        selected_zips = [z["zip"] for z in zip_entries]
+
+    aggregated = aggregate_demographics(zip_entries)
+    if aggregated["total_population"] > 0:
+        data_sources.append("us_census_acs5")
+
+    population = aggregated["total_population"] or None
+    median_income = aggregated["weighted_median_income"]
+    median_age = aggregated["weighted_median_age"]
+    zip_count = aggregated["zip_count"]
+    zip_codes_str = ",".join(selected_zips)
+
+    # Primary zip code (for backward compat / display)
+    primary_zip = req.zip_code
+    if not primary_zip and selected_zips:
+        primary_zip = selected_zips[0]
 
     # --- Gather business counts ---
     census_count = None
-    if zip_code:
-        census_count = await census.get_business_count(zip_code, type_info["naics"])
+    if primary_zip:
+        census_count = await census.get_business_count(primary_zip, type_info["naics"])
         if census_count is not None:
             data_sources.append("census_cbp")
 
-    osm_count = None
     osm_count = await overpass.count_businesses(
         type_info["osm_tag"], lat, lng, req.radius_km
     )
@@ -89,12 +121,10 @@ async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_d
 
     # --- Compute saturation ---
     best_count = osm_count or census_count or 0
-    population = demographics.get("population")
-    median_income = demographics.get("median_income")
 
-    # Free population estimate fallback when local cache has no data
-    if population is None:
-        population = await geocode.estimate_population(zip_code or req.location or "")
+    # Free population estimate fallback
+    if population is None or population == 0:
+        population = await geocode.estimate_population(primary_zip or req.location or "")
         if population:
             data_sources.append("osm_estimate")
 
@@ -103,27 +133,28 @@ async def create_analysis(req: AnalysisRequest, db: AsyncSession = Depends(get_d
     )
 
     # Resolve nice location name
-    location_name = demographics.get("name")
-    if not location_name and zip_code:
-        location_name = await geocode.get_place_name(zip_code)
-    if not location_name and req.location:
-        # Use the user's original input — it's usually cleaner than Nominatim's verbose name
+    location_name = None
+    if req.location:
         location_name = req.location
+    if not location_name and primary_zip:
+        location_name = await geocode.get_place_name(primary_zip)
     if not location_name:
-        location_name = zip_code or f"{lat},{lng}"
+        location_name = primary_zip or f"{lat},{lng}"
 
     # --- Persist ---
     analysis = Analysis(
         business_type=req.business_type,
         location_name=location_name,
-        zip_code=zip_code,
+        zip_code=primary_zip,
+        zip_codes=zip_codes_str,
+        zip_count=zip_count,
         latitude=lat or 0.0,
         longitude=lng or 0.0,
         radius_km=req.radius_km,
         population=population,
         median_income=median_income,
-        median_age=demographics.get("median_age"),
-        total_housing_units=demographics.get("total_housing_units"),
+        median_age=median_age,
+        total_housing_units=None,
         census_business_count=census_count,
         osm_business_count=osm_count,
         saturation_score=sat["saturation_score"],
