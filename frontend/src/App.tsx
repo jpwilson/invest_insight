@@ -1,12 +1,14 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import MapView from "./components/MapView";
 import Sidebar from "./components/Sidebar";
 import ResultsPanel from "./components/ResultsPanel";
 import WatchlistDrawer from "./components/WatchlistDrawer";
-import type { AnalysisResponse, BusinessSearchResult } from "./types";
+import type { AnalysisResponse, BusinessSearchResult, ZipInfo } from "./types";
 import {
   runAnalysis,
   searchBusinesses,
+  getZipsInRadius,
+  getZipBoundaries,
   listWatchlists,
   createWatchlist,
   addToWatchlist,
@@ -22,13 +24,83 @@ export default function App() {
   const [resolvedLocation, setResolvedLocation] = useState("");
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
-  // Live radius for circle preview (before clicking Analyze)
+
+  // Live radius for circle preview
   const [liveRadius, setLiveRadius] = useState(5);
-  // Center point from last analysis for live circle
+  // Center point from location selection
   const [center, setCenter] = useState<{ lat: number; lng: number } | null>(null);
 
+  // Multi-zip state
+  const [nearbyZips, setNearbyZips] = useState<ZipInfo[]>([]);
+  const [selectedZips, setSelectedZips] = useState<Set<string>>(new Set());
+  const [zipBoundaries, setZipBoundaries] = useState<GeoJSON.FeatureCollection | null>(null);
+
+  // Track current preview center for radius changes
+  const previewCenterRef = useRef<{ lat: number; lng: number } | null>(null);
+
+  // Fetch zip codes and boundaries for preview
+  const updateZipPreview = useCallback(async (lat: number, lng: number, radiusKm: number) => {
+    try {
+      const result = await getZipsInRadius(lat, lng, radiusKm);
+      setNearbyZips(result.zip_codes);
+      const allZips = new Set(result.zip_codes.map((z) => z.zip));
+      setSelectedZips(allZips);
+
+      // Fetch boundaries
+      if (result.zip_codes.length > 0) {
+        try {
+          const boundaries = await getZipBoundaries(result.zip_codes.map((z) => z.zip));
+          setZipBoundaries(boundaries);
+        } catch {
+          // Boundaries are nice-to-have — don't block
+        }
+      }
+    } catch {
+      // Zip preview is non-critical
+    }
+  }, []);
+
+  // Called when LocationInput resolves coordinates from autocomplete
+  const handleCoordsResolved = useCallback(
+    (lat: number, lng: number) => {
+      setCenter({ lat, lng });
+      previewCenterRef.current = { lat, lng };
+      updateZipPreview(lat, lng, liveRadius);
+    },
+    [liveRadius, updateZipPreview]
+  );
+
+  // Called when radius slider changes
+  const handleRadiusChange = useCallback(
+    (radiusKm: number) => {
+      setLiveRadius(radiusKm);
+      if (previewCenterRef.current) {
+        updateZipPreview(previewCenterRef.current.lat, previewCenterRef.current.lng, radiusKm);
+      }
+    },
+    [updateZipPreview]
+  );
+
+  // Zip code toggle handlers
+  const handleToggleZip = useCallback((zip: string) => {
+    setSelectedZips((prev) => {
+      const next = new Set(prev);
+      if (next.has(zip)) next.delete(zip);
+      else next.add(zip);
+      return next;
+    });
+  }, []);
+
+  const handleSelectAllZips = useCallback(() => {
+    setSelectedZips(new Set(nearbyZips.map((z) => z.zip)));
+  }, [nearbyZips]);
+
+  const handleDeselectAllZips = useCallback(() => {
+    setSelectedZips(new Set());
+  }, []);
+
   const handleAnalyze = useCallback(
-    async (businessType: string, location: string, radiusKm: number) => {
+    async (businessType: string, location: string, radiusKm: number, selectedZipCodes: string[]) => {
       setLoading(true);
       setError(null);
       try {
@@ -37,15 +109,21 @@ export default function App() {
           business_type: businessType,
           ...(isZip ? { zip_code: location } : { location }),
           radius_km: radiusKm,
+          selected_zip_codes: selectedZipCodes.length > 0 ? selectedZipCodes : undefined,
         });
         setAnalysis(analysisResult);
         setCenter({ lat: analysisResult.latitude, lng: analysisResult.longitude });
+        previewCenterRef.current = { lat: analysisResult.latitude, lng: analysisResult.longitude };
         setLiveRadius(radiusKm);
         setRightCollapsed(false);
 
-        const name = analysisResult.location_name;
-        const zip = analysisResult.zip_code;
-        setResolvedLocation(zip && !name.includes(zip) ? `${name} (${zip})` : name);
+        // Update resolved location
+        setResolvedLocation(analysisResult.location_name);
+
+        // Update zip preview if we don't have one yet
+        if (nearbyZips.length === 0) {
+          updateZipPreview(analysisResult.latitude, analysisResult.longitude, radiusKm);
+        }
 
         // Fetch individual businesses for map markers
         try {
@@ -68,7 +146,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    []
+    [nearbyZips.length, updateZipPreview]
   );
 
   const handleSaveToWatchlist = useCallback(
@@ -97,6 +175,8 @@ export default function App() {
         businesses={businesses}
         liveRadius={liveRadius}
         center={center}
+        zipBoundaries={zipBoundaries}
+        selectedZips={selectedZips}
       />
 
       {/* Left panel — search controls */}
@@ -127,7 +207,13 @@ export default function App() {
               onAnalyze={handleAnalyze}
               loading={loading}
               resolvedLocation={resolvedLocation}
-              onRadiusChange={setLiveRadius}
+              onRadiusChange={handleRadiusChange}
+              onCoordsResolved={handleCoordsResolved}
+              nearbyZips={nearbyZips}
+              selectedZips={selectedZips}
+              onToggleZip={handleToggleZip}
+              onSelectAllZips={handleSelectAllZips}
+              onDeselectAllZips={handleDeselectAllZips}
             />
           </div>
         )}

@@ -10,11 +10,12 @@ interface LocationInputProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  onCoordsResolved?: (lat: number, lng: number) => void;
 }
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 
-export default function LocationInput({ value, onChange, onSubmit }: LocationInputProps) {
+export default function LocationInput({ value, onChange, onSubmit, onCoordsResolved }: LocationInputProps) {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [focusIndex, setFocusIndex] = useState(-1);
@@ -82,6 +83,12 @@ export default function LocationInput({ value, onChange, onSubmit }: LocationInp
     onChange(shortenName(s.display_name));
     setOpen(false);
     setSuggestions([]);
+    // Expose resolved coordinates for zip preview
+    const lat = parseFloat(s.lat);
+    const lng = parseFloat(s.lon);
+    if (!isNaN(lat) && !isNaN(lng)) {
+      onCoordsResolved?.(lat, lng);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

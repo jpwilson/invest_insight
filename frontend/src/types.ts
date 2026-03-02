@@ -35,6 +35,7 @@ export interface AnalysisRequest {
   latitude?: number;
   longitude?: number;
   radius_km: number;
+  selected_zip_codes?: string[];
   notes?: string;
 }
 
@@ -43,6 +44,8 @@ export interface AnalysisResponse {
   business_type: string;
   location_name: string;
   zip_code: string | null;
+  zip_codes: string | null;
+  zip_count: number | null;
   latitude: number;
   longitude: number;
   radius_km: number;
@@ -64,6 +67,28 @@ export interface AnalysisResponse {
 export interface AnalysisListResponse {
   analyses: AnalysisResponse[];
   total: number;
+}
+
+export interface ZipInfo {
+  zip: string;
+  lat: number;
+  lng: number;
+  distance_km: number;
+  population: number | null;
+  median_income: number | null;
+  median_age: number | null;
+}
+
+export interface ZipsInRadiusResponse {
+  center: { lat: number; lng: number };
+  radius_km: number;
+  zip_codes: ZipInfo[];
+  aggregated: {
+    total_population: number;
+    weighted_median_income: number | null;
+    weighted_median_age: number | null;
+    zip_count: number;
+  };
 }
 
 export interface WatchlistResponse {

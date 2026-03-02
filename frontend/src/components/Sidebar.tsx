@@ -1,17 +1,35 @@
 import { useEffect, useState } from "react";
-import type { BusinessType } from "../types";
+import type { BusinessType, ZipInfo } from "../types";
 import { getBusinessTypes } from "../api";
 import ComboBox from "./ComboBox";
 import LocationInput from "./LocationInput";
+import ZipCodeSelector from "./ZipCodeSelector";
 
 interface SidebarProps {
-  onAnalyze: (businessType: string, location: string, radiusKm: number) => void;
+  onAnalyze: (businessType: string, location: string, radiusKm: number, selectedZips: string[]) => void;
   loading: boolean;
   resolvedLocation?: string;
   onRadiusChange?: (radiusKm: number) => void;
+  onCoordsResolved?: (lat: number, lng: number) => void;
+  nearbyZips: ZipInfo[];
+  selectedZips: Set<string>;
+  onToggleZip: (zip: string) => void;
+  onSelectAllZips: () => void;
+  onDeselectAllZips: () => void;
 }
 
-export default function Sidebar({ onAnalyze, loading, resolvedLocation, onRadiusChange }: SidebarProps) {
+export default function Sidebar({
+  onAnalyze,
+  loading,
+  resolvedLocation,
+  onRadiusChange,
+  onCoordsResolved,
+  nearbyZips,
+  selectedZips,
+  onToggleZip,
+  onSelectAllZips,
+  onDeselectAllZips,
+}: SidebarProps) {
   const [types, setTypes] = useState<BusinessType[]>([]);
   const [selectedType, setSelectedType] = useState("");
   const [location, setLocation] = useState("");
@@ -34,7 +52,9 @@ export default function Sidebar({ onAnalyze, loading, resolvedLocation, onRadius
   const canAnalyze = selectedType && location.trim().length >= 2 && !loading;
 
   const handleSubmit = () => {
-    if (canAnalyze) onAnalyze(selectedType, location.trim(), radius);
+    if (canAnalyze) {
+      onAnalyze(selectedType, location.trim(), radius, Array.from(selectedZips));
+    }
   };
 
   return (
@@ -76,6 +96,7 @@ export default function Sidebar({ onAnalyze, loading, resolvedLocation, onRadius
           value={location}
           onChange={setLocation}
           onSubmit={handleSubmit}
+          onCoordsResolved={onCoordsResolved}
         />
         <p className="text-gray-500 text-xs mt-1">City, town, zip code, or address</p>
       </div>
@@ -107,6 +128,15 @@ export default function Sidebar({ onAnalyze, loading, resolvedLocation, onRadius
         </div>
       </div>
 
+      {/* Zip Code Selector */}
+      <ZipCodeSelector
+        zips={nearbyZips}
+        selectedZips={selectedZips}
+        onToggle={onToggleZip}
+        onSelectAll={onSelectAllZips}
+        onDeselectAll={onDeselectAllZips}
+      />
+
       {/* Analyze Button */}
       <button
         onClick={handleSubmit}
@@ -124,6 +154,8 @@ export default function Sidebar({ onAnalyze, loading, resolvedLocation, onRadius
             </svg>
             Analyzing...
           </span>
+        ) : selectedZips.size > 1 ? (
+          `Analyze ${selectedZips.size} Zip Codes`
         ) : (
           "Analyze Market"
         )}

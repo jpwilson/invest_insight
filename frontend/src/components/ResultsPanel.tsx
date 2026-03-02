@@ -34,7 +34,6 @@ function getInsight(a: AnalysisResponse): { text: string; color: string } | null
   const benchmark = BENCHMARKS[a.business_type] ?? 2.0;
   const typeName = a.business_type.replace(/_/g, " ");
 
-  // Income-adjusted benchmark
   const nationalMedian = 75_000;
   const incomeFactor = a.median_income ? a.median_income / nationalMedian : 1.0;
   const adjBenchmark = benchmark * incomeFactor;
@@ -57,7 +56,7 @@ function getInsight(a: AnalysisResponse): { text: string; color: string } | null
     };
   } else {
     return {
-      text: `This area is highly competitive for ${typeName} businesses (${density.toFixed(1)}/10K, ${((density / adjBenchmark) * 100 - 100).toFixed(0)}% above benchmark). Consider nearby areas for less competition.`,
+      text: `This area is competitive for ${typeName} businesses (${density.toFixed(1)}/10K, ${((density / adjBenchmark) * 100 - 100).toFixed(0)}% above benchmark). Consider nearby areas with less competition.`,
       color: "text-red-400",
     };
   }
@@ -65,6 +64,7 @@ function getInsight(a: AnalysisResponse): { text: string; color: string } | null
 
 export default function ResultsPanel({ analysis, onSaveToWatchlist, onClose }: ResultsPanelProps) {
   const insight = getInsight(analysis);
+  const zipCount = analysis.zip_count;
 
   return (
     <div className="glass rounded-2xl shadow-2xl w-80 overflow-y-auto max-h-[calc(100vh-6rem)]">
@@ -75,9 +75,12 @@ export default function ResultsPanel({ analysis, onSaveToWatchlist, onClose }: R
             {analysis.business_type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
           </h2>
           <p className="text-gray-400 text-xs">
-            {analysis.location_name} {analysis.zip_code && `(${analysis.zip_code})`}
+            {analysis.location_name}
           </p>
-          <p className="text-gray-500 text-xs">{Math.round(analysis.radius_km * 0.621371)} mi radius</p>
+          <p className="text-gray-500 text-xs">
+            {Math.round(analysis.radius_km * 0.621371)} mi radius
+            {zipCount && zipCount > 1 ? ` \u00b7 ${zipCount} zip codes` : ""}
+          </p>
         </div>
         <button
           onClick={onClose}
@@ -101,7 +104,6 @@ export default function ResultsPanel({ analysis, onSaveToWatchlist, onClose }: R
           <div className="bg-white/5 rounded-xl p-3">
             <div className="flex items-center gap-1.5">
               <div className="flex-1 h-1.5 rounded-full bg-gradient-to-r from-emerald-500 via-amber-500 to-red-500 relative">
-                {/* Score marker */}
                 <div
                   className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white border-2 border-gray-900 shadow"
                   style={{ left: `${Math.min(100, Math.max(0, analysis.saturation_score))}%`, transform: "translate(-50%, -50%)" }}
@@ -130,6 +132,9 @@ export default function ResultsPanel({ analysis, onSaveToWatchlist, onClose }: R
           <div className="bg-white/5 rounded-lg p-2.5">
             <p className="text-gray-400 text-xs uppercase tracking-wider">Population</p>
             <p className="text-white font-semibold">{fmt(analysis.population)}</p>
+            {zipCount && zipCount > 1 && (
+              <p className="text-gray-500 text-xs">across {zipCount} zips</p>
+            )}
             {analysis.data_sources.includes("osm_estimate") && (
               <p className="text-amber-400/60 text-xs">estimated</p>
             )}
@@ -137,6 +142,9 @@ export default function ResultsPanel({ analysis, onSaveToWatchlist, onClose }: R
           <div className="bg-white/5 rounded-lg p-2.5">
             <p className="text-gray-400 text-xs uppercase tracking-wider">Income</p>
             <p className="text-white font-semibold">{fmtMoney(analysis.median_income)}</p>
+            {zipCount && zipCount > 1 && (
+              <p className="text-gray-500 text-xs">weighted avg</p>
+            )}
           </div>
           <div className="bg-white/5 rounded-lg p-2.5">
             <p className="text-gray-400 text-xs uppercase tracking-wider">Median Age</p>

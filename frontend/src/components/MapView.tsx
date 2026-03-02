@@ -10,6 +10,8 @@ interface MapViewProps {
   businesses: BusinessSearchResult | null;
   liveRadius: number;
   center: { lat: number; lng: number } | null;
+  zipBoundaries: GeoJSON.FeatureCollection | null;
+  selectedZips: Set<string>;
 }
 
 const DARK_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
@@ -41,12 +43,18 @@ function createCircleGeoJSON(lng: number, lat: number, radiusKm: number, steps =
   };
 }
 
-export default function MapView({ analysis, businesses, liveRadius, center }: MapViewProps) {
+export default function MapView({
+  analysis,
+  businesses,
+  liveRadius,
+  center,
+  zipBoundaries,
+  selectedZips,
+}: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
   // Initialize map
@@ -69,17 +77,6 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
       new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }),
       "bottom-right"
     );
-
-    // Create tooltip div
-    const tooltipDiv = document.createElement("div");
-    tooltipDiv.className = "deck-tooltip";
-    tooltipDiv.style.cssText =
-      "position:absolute;z-index:1;pointer-events:none;padding:6px 10px;" +
-      "background:rgba(0,0,0,0.85);color:#fff;font-size:12px;border-radius:6px;" +
-      "max-width:200px;display:none;white-space:nowrap;backdrop-filter:blur(4px);" +
-      "border:1px solid rgba(255,255,255,0.1);";
-    containerRef.current.appendChild(tooltipDiv);
-    tooltipRef.current = tooltipDiv;
 
     const overlay = new MapboxOverlay({
       layers: [],
@@ -104,6 +101,69 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
     map.addControl(overlay as unknown as maplibregl.IControl);
 
     map.on("load", () => {
+      // Zip code boundary polygons (below everything else)
+      map.addSource("zip-boundaries", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "zip-fill",
+        type: "fill",
+        source: "zip-boundaries",
+        paint: {
+          "fill-color": [
+            "case",
+            ["boolean", ["get", "selected"], false],
+            "#10B981",
+            "rgba(0,0,0,0)",
+          ],
+          "fill-opacity": 0.15,
+        },
+      });
+      map.addLayer({
+        id: "zip-border",
+        type: "line",
+        source: "zip-boundaries",
+        paint: {
+          "line-color": [
+            "case",
+            ["boolean", ["get", "selected"], false],
+            "#10B981",
+            "rgba(255,255,255,0.08)",
+          ],
+          "line-width": [
+            "case",
+            ["boolean", ["get", "selected"], false],
+            2,
+            0.5,
+          ],
+          "line-opacity": 0.7,
+        },
+      });
+
+      // Zip code labels
+      map.addSource("zip-labels", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "zip-label-text",
+        type: "symbol",
+        source: "zip-labels",
+        layout: {
+          "text-field": ["get", "zip"],
+          "text-size": 11,
+          "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"],
+          "text-allow-overlap": false,
+        },
+        paint: {
+          "text-color": "rgba(255,255,255,0.5)",
+          "text-halo-color": "rgba(0,0,0,0.8)",
+          "text-halo-width": 1,
+        },
+      });
+
+      // Radius circle (faint guide now that zip boundaries are primary)
       map.addSource("radius-circle", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -112,7 +172,7 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
         id: "radius-fill",
         type: "fill",
         source: "radius-circle",
-        paint: { "fill-color": "#10B981", "fill-opacity": 0.06 },
+        paint: { "fill-color": "#10B981", "fill-opacity": 0.03 },
       });
       map.addLayer({
         id: "radius-border",
@@ -120,9 +180,9 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
         source: "radius-circle",
         paint: {
           "line-color": "#10B981",
-          "line-width": 2,
-          "line-opacity": 0.4,
-          "line-dasharray": [3, 2],
+          "line-width": 1.5,
+          "line-opacity": 0.25,
+          "line-dasharray": [4, 3],
         },
       });
 
@@ -138,7 +198,60 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
     };
   }, []);
 
-  // Live radius circle update (no re-analysis needed)
+  // Update zip boundary polygons
+  useEffect(() => {
+    if (!mapRef.current || !mapReady) return;
+    const map = mapRef.current;
+
+    const boundarySource = map.getSource("zip-boundaries") as maplibregl.GeoJSONSource | undefined;
+    const labelSource = map.getSource("zip-labels") as maplibregl.GeoJSONSource | undefined;
+
+    if (boundarySource && zipBoundaries) {
+      // Enrich features with selected state
+      const enriched: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: zipBoundaries.features.map((f) => ({
+          ...f,
+          properties: {
+            ...f.properties,
+            selected: selectedZips.has(f.properties?.zip || ""),
+          },
+        })),
+      };
+      boundarySource.setData(enriched);
+
+      // Generate label points at centroids
+      if (labelSource) {
+        const labelFeatures: GeoJSON.Feature[] = zipBoundaries.features
+          .filter((f) => selectedZips.has(f.properties?.zip || ""))
+          .map((f) => {
+            // Approximate centroid from first coordinate ring
+            const coords = f.geometry.type === "Polygon"
+              ? f.geometry.coordinates[0]
+              : f.geometry.type === "MultiPolygon"
+                ? f.geometry.coordinates[0][0]
+                : [];
+            if (coords.length === 0) return null;
+            const sumLng = coords.reduce((s: number, c: number[]) => s + c[0], 0);
+            const sumLat = coords.reduce((s: number, c: number[]) => s + c[1], 0);
+            return {
+              type: "Feature" as const,
+              geometry: {
+                type: "Point" as const,
+                coordinates: [sumLng / coords.length, sumLat / coords.length],
+              },
+              properties: { zip: f.properties?.zip || "" },
+            };
+          })
+          .filter(Boolean) as GeoJSON.Feature[];
+        labelSource.setData({ type: "FeatureCollection", features: labelFeatures });
+      }
+    } else if (boundarySource) {
+      boundarySource.setData({ type: "FeatureCollection", features: [] });
+    }
+  }, [zipBoundaries, selectedZips, mapReady]);
+
+  // Live radius circle update
   useEffect(() => {
     if (!mapRef.current || !mapReady || !center) return;
     const source = mapRef.current.getSource("radius-circle") as maplibregl.GeoJSONSource | undefined;
@@ -163,24 +276,22 @@ export default function MapView({ analysis, businesses, liveRadius, center }: Ma
         }));
 
       if (points.length > 0) {
-        // Heat map hexagons — green (sparse/opportunity) to red (dense/saturated)
+        // Flat heat map hexagons — green (sparse) to red (dense)
         layers.push(
           new HexagonLayer({
             id: "hex-layer",
             data: points,
             getPosition: (d: { position: number[] }) => d.position as [number, number],
             radius: 200,
-            elevationScale: 20,
-            elevationRange: [0, 500],
-            extruded: true,
+            extruded: false,
             colorRange: COLOR_RANGE,
             coverage: 0.85,
-            opacity: 0.6,
+            opacity: 0.4,
             pickable: false,
           })
         );
 
-        // Individual business dots — white dots so they're visible on any hex color
+        // Individual business dots
         layers.push(
           new ScatterplotLayer({
             id: "business-dots",

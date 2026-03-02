@@ -8,6 +8,7 @@ import type {
   HealthResponse,
   WatchlistListResponse,
   WatchlistResponse,
+  ZipsInRadiusResponse,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -45,6 +46,17 @@ export const searchBusinesses = (
 ) =>
   request<BusinessSearchResult>(
     `/businesses/search?business_type=${businessType}&lat=${lat}&lng=${lng}&radius_km=${radiusKm}&include_details=${includeDetails}`
+  );
+
+// Geography
+export const getZipsInRadius = (lat: number, lng: number, radiusKm: number) =>
+  request<ZipsInRadiusResponse>(
+    `/geography/zips-in-radius?lat=${lat}&lng=${lng}&radius_km=${radiusKm}`
+  );
+
+export const getZipBoundaries = (zips: string[]) =>
+  request<GeoJSON.FeatureCollection>(
+    `/geography/boundaries?zips=${zips.join(",")}`
   );
 
 // Analysis
