@@ -1,0 +1,102 @@
+{
+  "coffee_shop": {
+    "naics": "722515",
+    "description": "Coffee Shops",
+    "osm_tag": "amenity=cafe"
+  },
+  "restaurant": {
+    "naics": "722511",
+    "description": "Full-Service Restaurants",
+    "osm_tag": "amenity=restaurant"
+  },
+  "fast_food": {
+    "naics": "722513",
+    "description": "Limited-Service Restaurants",
+    "osm_tag": "amenity=fast_food"
+  },
+  "hotel": {
+    "naics": "721110",
+    "description": "Hotels and Motels",
+    "osm_tag": "tourism=hotel"
+  },
+  "laundromat": {
+    "naics": "812310",
+    "description": "Coin-Operated Laundries and Drycleaners",
+    "osm_tag": "shop=laundry"
+  },
+  "gym": {
+    "naics": "713940",
+    "description": "Fitness and Recreational Sports Centers",
+    "osm_tag": "leisure=fitness_centre"
+  },
+  "gas_station": {
+    "naics": "447110",
+    "description": "Gasoline Stations with Convenience Stores",
+    "osm_tag": "amenity=fuel"
+  },
+  "grocery": {
+    "naics": "445110",
+    "description": "Supermarkets and Other Grocery Stores",
+    "osm_tag": "shop=supermarket"
+  },
+  "pharmacy": {
+    "naics": "446110",
+    "description": "Pharmacies and Drug Stores",
+    "osm_tag": "amenity=pharmacy"
+  },
+  "bar": {
+    "naics": "722410",
+    "description": "Drinking Places (Alcoholic Beverages)",
+    "osm_tag": "amenity=bar"
+  },
+  "bank": {
+    "naics": "522110",
+    "description": "Commercial Banking",
+    "osm_tag": "amenity=bank"
+  },
+  "auto_repair": {
+    "naics": "811111",
+    "description": "General Automotive Repair",
+    "osm_tag": "shop=car_repair"
+  },
+  "hair_salon": {
+    "naics": "812111",
+    "description": "Barber Shops",
+    "osm_tag": "shop=hairdresser"
+  },
+  "dentist": {
+    "naics": "621210",
+    "description": "Offices of Dentists",
+    "osm_tag": "amenity=dentist"
+  },
+  "daycare": {
+    "naics": "624410",
+    "description": "Child Day Care Services",
+    "osm_tag": "amenity=childcare"
+  },
+  "pet_store": {
+    "naics": "453910",
+    "description": "Pet and Pet Supplies Stores",
+    "osm_tag": "shop=pet"
+  },
+  "convenience_store": {
+    "naics": "445120",
+    "description": "Convenience Stores",
+    "osm_tag": "shop=convenience"
+  },
+  "bookstore": {
+    "naics": "451211",
+    "description": "Book Stores",
+    "osm_tag": "shop=books"
+  },
+  "florist": {
+    "naics": "453110",
+    "description": "Florists",
+    "osm_tag": "shop=florist"
+  },
+  "bakery": {
+    "naics": "311811",
+    "description": "Retail Bakeries",
+    "osm_tag": "shop=bakery"
+  }
+}

@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.env
+*.db
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/.vite/
+
+# Built frontend (generated from frontend/)
+app/static/
+
+# OS
+.DS_Store
